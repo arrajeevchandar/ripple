@@ -10,7 +10,13 @@ export type Link = {
 };
 export type Source = { path: string; text: string };
 export type Snapshot = { files: Source[]; sha: string };
-export type ModuleInfo = { path: string; symbols: SymbolInfo[]; test: boolean; error?: string };
+export type ModuleInfo = {
+  path: string;
+  symbols: SymbolInfo[];
+  test: boolean;
+  helper?: boolean;
+  error?: string;
+};
 export type Graph = { modules: ModuleInfo[]; links: Link[]; warnings: string[] };
 export type Simulation = { path: string; kind: Kind; name: string; rename?: string };
 export type Finding = SymbolInfo & { path: string; detail: string; replacement?: string };

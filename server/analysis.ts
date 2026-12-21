@@ -1,13 +1,4 @@
-import type {
-  Analysis,
-  Finding,
-  Graph,
-  Impact,
-  Link,
-  ModuleInfo,
-  Simulation,
-  Snapshot,
-} from '../shared/model';
+import type { Analysis, Finding, Graph, Impact, Link, Simulation, Snapshot } from '../shared/model';
 import { parseGraph, routeMatches } from './parse';
 
 export class InputError extends Error {}
@@ -18,10 +9,16 @@ function simulate(graph: Graph, change: Simulation) {
   if (change.kind === 'file') {
     if (change.rename) throw new InputError('File simulation supports removal only.');
     copy.modules = copy.modules.filter((m) => m !== file);
-    copy.links = copy.links.filter((l) => l.from !== file.path && l.to !== file.path);
+    copy.links = copy.links.filter((l) => l.from !== file.path);
   } else {
     const symbol = file.symbols.find((s) => s.kind === change.kind && s.name === change.name);
     if (!symbol) throw new InputError('Choose a symbol from the target revision.');
+    if (
+      change.rename &&
+      change.kind === 'route' &&
+      !/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \/\S*$/.test(change.rename)
+    )
+      throw new InputError('Include the HTTP method and path, for example GET /api/me.');
     if (change.rename) {
       if (file.symbols.some((s) => s.kind === change.kind && s.name === change.rename))
         throw new InputError('Choose a new, unique name.');
@@ -133,7 +130,7 @@ function impact(links: Link[], roots: string[], findings: Finding[]) {
 }
 export function analyze(base: Snapshot, head: Snapshot, simulation?: Simulation): Analysis {
   const old = parseGraph(base);
-  const current = base.sha === head.sha ? old : parseGraph(head);
+  const current = base.sha === head.sha ? old : parseGraph(head, old);
   const next = simulation ? simulate(current, simulation) : current;
   const original = simulation ? current : old;
   const previous = new Map(base.files.map((f) => [f.path, f.text]));

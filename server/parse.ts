@@ -27,7 +27,8 @@ function read(path: string, text: string): Parsed {
     symbols,
     dependencies,
     fields,
-    test: /(^|\/)(__tests__|tests?)\/|\.(spec|test)\./i.test(path),
+    test: /\.(spec|test)\.[cm]?[jt]sx?$/i.test(path),
+    helper: /(^|\/)(__tests__|tests?)\//i.test(path),
   };
   function add(kind: SymbolInfo['kind'], name: string, node: t.Node, signature?: string) {
     if (name && !symbols.some((s) => s.kind === kind && s.name === name))
@@ -96,6 +97,8 @@ function read(path: string, text: string): Parsed {
     if (t.isNewExpression(node) && /(^|\.)Schema$/.test(member(node.callee)))
       objectFields(node.arguments[0], 'schema');
     if (t.isCallExpression(node)) {
+      if (result.helper && /^(it|test|describe)(\.|$)/.test(member(node.callee)))
+        result.test = true;
       const callee = member(node.callee);
       const [arg, options] = node.arguments;
       const spec = literal(arg);
@@ -104,7 +107,7 @@ function read(path: string, text: string): Parsed {
         const id = t.isVariableDeclarator(parent) ? parent.id : null;
         const names = t.isObjectPattern(id)
           ? id.properties
-              .filter(t.isObjectProperty.bind(null) as (p: t.Node) => p is t.ObjectProperty)
+              .filter((p): p is t.ObjectProperty => t.isObjectProperty(p))
               .map((p) => key(p.key))
           : [];
         dependencies.push({ spec, line, names });
@@ -171,7 +174,7 @@ export function routeMatches(pattern: string, route: string) {
     expected.every((p, i) => p === chunks[i] || (p.startsWith(':') && !!chunks[i]))
   );
 }
-export function parseGraph(snapshot: Snapshot): Graph {
+export function parseGraph(snapshot: Snapshot, fallback?: Graph): Graph {
   const parsed = snapshot.files.map((f) => read(f.path, f.text));
   const paths = new Set(parsed.map((f) => f.path));
   const routes = parsed.flatMap((m) =>
@@ -183,11 +186,16 @@ export function parseGraph(snapshot: Snapshot): Graph {
     if (m.error) warnings.push(m.path + ' · ' + m.error);
     for (const dep of m.dependencies) {
       if (!dep.route && !dep.spec.startsWith('.')) continue;
-      const targets = dep.route
+      let targets = dep.route
         ? routes.filter((r) => routeMatches(r.name, dep.spec)).map((r) => r.path)
         : [resolve(m.path, dep.spec, paths)];
-      if (!targets.length || !targets[0])
+      if (!targets[0]) {
         warnings.push(m.path + ':' + dep.line + ' · Unresolved ' + dep.spec);
+        // Preserve the old provider for callers that still request a removed contract.
+        targets =
+          fallback?.links.filter((l) => l.from === m.path && l.via === dep.spec).map((l) => l.to) ??
+          [];
+      }
       for (const to of targets)
         if (to && to !== m.path)
           links.push({

@@ -9,7 +9,8 @@
     "start": "tsx server/index.ts",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "test": "vitest run tests",
+    "test": "vitest run --dir tests --maxWorkers=1",
+    "test:browser": "node tests/browser.mjs",
     "demo:test": "tsx server/demo-check.ts"
   },
   "dependencies": {
