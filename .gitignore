@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.ripple/
+.env*
+*.log
+coverage/
+.vscode/
+*.tsbuildinfo
+.DS_Store
+test-results/
