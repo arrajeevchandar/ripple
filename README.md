@@ -98,7 +98,7 @@ Invalid bodies return 400. Unknown endpoints and missing reports return 404. Inv
 | Command | What it checks |
 | --- | --- |
 | `npm run build` | Strict TypeScript checks and a Vite production build |
-| `npm test` | Seven analyzer tests and five API tests using Vitest, Supertest, real Git and MongoDB. Requires permission to create and drop a uniquely named `ripple_test_*` database. |
+| `npm test` | Eight analyzer tests and five API tests using Vitest, Supertest, real Git and MongoDB. Requires permission to create and drop a uniquely named `ripple_test_*` database. |
 | `npm run demo:test` | Selects the three affected test suites from the graph and runs them against three generated versions in a temporary directory |
 | `npm run test:browser` | With the app running and Chrome installed, exercises the graph, diff, simulation, invalid revision recovery, test selection, release comparisons, download, report persistence and deletion, theme, mobile layout and history |
 

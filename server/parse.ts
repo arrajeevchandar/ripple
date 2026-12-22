@@ -18,6 +18,9 @@ function literal(node: t.Node | undefined) {
   if (t.isTemplateLiteral(node)) return node.quasis.map((q) => q.value.raw).join(':id');
 }
 const methods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
+// These imports are handled by bundlers and have no source module in a JS/TS snapshot.
+const assetImport =
+  /\.(?:css|scss|sass|less|json|svg|png|jpe?g|gif|webp|ico|woff2?|ttf)(?:[?#].*)?$/i;
 function read(path: string, text: string): Parsed {
   const symbols: SymbolInfo[] = [],
     dependencies: Dependency[] = [];
@@ -185,7 +188,7 @@ export function parseGraph(snapshot: Snapshot, fallback?: Graph): Graph {
   for (const m of parsed) {
     if (m.error) warnings.push(m.path + ' · ' + m.error);
     for (const dep of m.dependencies) {
-      if (!dep.route && !dep.spec.startsWith('.')) continue;
+      if (!dep.route && (!dep.spec.startsWith('.') || assetImport.test(dep.spec))) continue;
       let targets = dep.route
         ? routes.filter((r) => routeMatches(r.name, dep.spec)).map((r) => r.path)
         : [resolve(m.path, dep.spec, paths)];

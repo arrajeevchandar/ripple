@@ -93,4 +93,12 @@ describe('contract detection', () => {
     expect(g.warnings).toHaveLength(2);
     expect(g.modules[1].test).toBe(true);
   });
+  it('skips bundled assets while retaining unresolved source warnings', () => {
+    const g = parseGraph(
+      snap('assets', {
+        'App.tsx': "import './style.css'; import icon from './logo.svg?url'; import './missing.js'",
+      }),
+    );
+    expect(g.warnings).toEqual(['App.tsx:1 · Unresolved ./missing.js']);
+  });
 });
