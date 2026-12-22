@@ -1,6 +1,7 @@
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import { posix } from 'node:path';
+import { webImports } from './web';
 import type { Graph, Link, ModuleInfo, Snapshot, SymbolInfo } from '../shared/model';
 
 type Dependency = { spec: string; line: number; names: string[]; route?: boolean };
@@ -18,7 +19,7 @@ function literal(node: t.Node | undefined) {
   if (t.isTemplateLiteral(node)) return node.quasis.map((q) => q.value.raw).join(':id');
 }
 const methods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
-// These imports are handled by bundlers and have no source module in a JS/TS snapshot.
+// Ignore unsupported bundler assets unless a snapshot contains the referenced file.
 const assetImport =
   /\.(?:css|scss|sass|less|json|svg|png|jpe?g|gif|webp|ico|woff2?|ttf)(?:[?#].*)?$/i;
 function read(path: string, text: string): Parsed {
@@ -144,6 +145,10 @@ function read(path: string, text: string): Parsed {
     }
   }
   try {
+    if (/\.(?:html?|css)$/i.test(path)) {
+      result.dependencies = webImports(path, text);
+      return result;
+    }
     const ast = parse(text, {
       sourceType: 'unambiguous',
       plugins: [
@@ -188,16 +193,23 @@ export function parseGraph(snapshot: Snapshot, fallback?: Graph): Graph {
   for (const m of parsed) {
     if (m.error) warnings.push(m.path + ' · ' + m.error);
     for (const dep of m.dependencies) {
-      if (!dep.route && (!dep.spec.startsWith('.') || assetImport.test(dep.spec))) continue;
+      if (!dep.route && !dep.spec.startsWith('.')) continue;
       let targets = dep.route
         ? routes.filter((r) => routeMatches(r.name, dep.spec)).map((r) => r.path)
-        : [resolve(m.path, dep.spec, paths)];
+        : [resolve(m.path, dep.spec.split(/[?#]/)[0], paths)];
       if (!targets[0]) {
-        warnings.push(m.path + ':' + dep.line + ' · Unresolved ' + dep.spec);
         // Preserve the old provider for callers that still request a removed contract.
         targets =
           fallback?.links.filter((l) => l.from === m.path && l.via === dep.spec).map((l) => l.to) ??
           [];
+        if (
+          !dep.route &&
+          !targets.length &&
+          assetImport.test(dep.spec) &&
+          !/\.(?:html?|css)$/i.test(m.path)
+        )
+          continue;
+        warnings.push(m.path + ':' + dep.line + ' · Unresolved ' + dep.spec);
       }
       for (const to of targets)
         if (to && to !== m.path)

@@ -129,6 +129,17 @@ function impact(links: Link[], roots: string[], findings: Finding[]) {
   return queue;
 }
 export function analyze(base: Snapshot, head: Snapshot, simulation?: Simulation): Analysis {
+  // A path left out for size reasons must never look like a deletion or addition.
+  const omitted = new Set([...(base.omitted || []), ...(head.omitted || [])]);
+  if (omitted.size) {
+    const scope = (s: Snapshot) => ({ ...s, files: s.files.filter((f) => !omitted.has(f.path)) });
+    base = scope(base);
+    head = scope(head);
+    if (!base.files.length && !head.files.length)
+      throw new InputError(
+        'These revisions have no comparable sources within the analysis limits.',
+      );
+  }
   const old = parseGraph(base);
   const current = base.sha === head.sha ? old : parseGraph(head, old);
   const next = simulation ? simulate(current, simulation) : current;
@@ -151,6 +162,13 @@ export function analyze(base: Snapshot, head: Snapshot, simulation?: Simulation)
     links: next.links,
     warnings: [...new Set([...next.warnings, ...original.warnings])],
   };
+  if (omitted.size) {
+    graph.warnings.unshift(
+      'Partial analysis · ' +
+        omitted.size +
+        ' source paths excluded from both sides. Each revision includes up to 600 files, 512 KiB per file and 6 MiB total in Git tree order. Changes and dependencies outside this selection may be missing.',
+    );
+  }
   const union = new Map([...original.links, ...next.links].map((l) => [linkKey(l), l]));
   const known = new Map<string, Set<string>>();
   for (const m of [...original.modules, ...next.modules]) {
@@ -175,5 +193,6 @@ export function analyze(base: Snapshot, head: Snapshot, simulation?: Simulation)
     versions,
     simulation,
     previousLinks: original.links,
+    ...(omitted.size ? { omittedCount: omitted.size } : {}),
   };
 }

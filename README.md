@@ -45,7 +45,8 @@ Set overrides in the shell before launching, for example `$env:PORT = '4180'` in
 
 ### Explore another change
 
-- **Add repository** accepts an absolute path to a local Git root or a public `https://github.com/owner/repo` URL. Ripple compares the last two commits on HEAD when available. Use the refresh control after new commits.
+- **Add repository** accepts an absolute path to a local Git root or a `https://github.com/owner/repo` URL. Ripple compares HEAD with the first parent of the most recent supported source change, skipping documentation-only commits. When there is no usable parent, it opens HEAD for exploration. The tab remembers the selected project on reload.
+- **Private GitHub projects** require an existing [GitHub CLI](https://cli.github.com/) sign-in with read access. Check `gh auth status` and select **Use GitHub CLI** when adding the URL. Ripple uses the CLI credential helper only for that project's GitHub operations, including refresh and PR fetches. It stores the choice in MongoDB and keeps credentials out of the repository URL. A local checkout works without the CLI.
 - **Compare revisions** accepts branch names, commit IDs and revisions such as `HEAD~2`. For a GitHub import, enter a pull request number such as `#42` to fetch its head. You choose the comparison base.
 - **History** opens a single commit or compares it against the current target. Search across hidden files, toggle test visibility, drag nodes and double-click to inspect source.
 - **Simulate change** removes a file or removes or renames a detected contract in memory. It evaluates the target revision against the proposed edit. Exit to return to the comparison. Simulation leaves the Git working tree untouched.
@@ -59,6 +60,7 @@ Set overrides in the shell before launching, for example `$env:PORT = '4180'` in
 | [HTTP and events](server/index.ts) | Node.js, Express 5, Zod request validation, Socket.IO progress events and Vite during development |
 | [Repository reader](server/git.ts) | Git subprocesses with argument arrays and timeouts. `ls-tree` enumerates eligible blobs and `cat-file --batch` reads them without changing the checkout. |
 | [Parser](server/parse.ts) | Babel syntax trees for JS, JSX, TS and TSX. Extracts relative imports, re-exports, CommonJS references, routes, HTTP calls, response fields, schema keys, exported function parameters and environment reads. |
+| [Web dependencies](server/web.ts) | parse5 reads local scripts and stylesheet links from HTML. PostCSS follows CSS imports. Inline scripts and dynamically created elements are outside this analysis. |
 | [Analyzer](server/analysis.ts) | Compares contracts, walks dependencies, computes version conflicts and applies hypothetical edits to a copy of the graph |
 | [Persistence](server/api.ts) | Official MongoDB Node driver. `repositories` stores project locations, `snapshots` caches source by project and commit SHA, and `reports` stores named results indexed by project and date. |
 | [Shared types](shared/model.ts) | Request and result data structures shared by the client and server |
@@ -83,7 +85,7 @@ curl -X POST http://127.0.0.1:4173/api/projects/orbit/analyze \
 
 | Method | Path | Result |
 | --- | --- | --- |
-| GET / POST | `/projects` | List projects or register a `location`. A repeated location returns the existing project. |
+| GET / POST | `/projects` | List projects or register a `location`. Optional boolean `useGitHubCLI` defaults to false. A repeated location returns the existing project. |
 | GET | `/projects/:id` | Branches and recent commits |
 | POST | `/projects/:id/refresh` | Refresh Git metadata and fetch GitHub branches |
 | POST | `/projects/:id/analyze` | Send `base` and `head`, optionally `simulation`, `socket` or a `save` title. Returns an analysis or a saved report with HTTP 201. |
@@ -98,13 +100,15 @@ Invalid bodies return 400. Unknown endpoints and missing reports return 404. Inv
 | Command | What it checks |
 | --- | --- |
 | `npm run build` | Strict TypeScript checks and a Vite production build |
-| `npm test` | Eight analyzer tests and five API tests using Vitest, Supertest, real Git and MongoDB. Requires permission to create and drop a uniquely named `ripple_test_*` database. |
+| `npm test` | Eleven analyzer and file selection tests and seven API tests using Vitest, Supertest, real Git and MongoDB. Requires permission to create and drop a uniquely named `ripple_test_*` database. |
 | `npm run demo:test` | Selects the three affected test suites from the graph and runs them against three generated versions in a temporary directory |
 | `npm run test:browser` | With the app running and Chrome installed, exercises the graph, diff, simulation, invalid revision recovery, test selection, release comparisons, download, report persistence and deletion, theme, mobile layout and history |
 
 The demo verifier requires **three passes on main, three assertion failures on the breaking version and three passes after migration**. Unexpected outcomes fail the verifier. It runs only the bundled example created by [the fixture generator](server/demo.ts). Ripple does not run tests or install dependencies from imported code.
 
 The API tests check concurrent snapshot caching, duplicate imports, unsupported repositories, invalid inputs and an exact save/read round trip. The browser suite also checks that no graph cards overlap at a 390-pixel viewport. Set `RIPPLE_SCREENSHOTS=1` in the shell to regenerate the images in `docs/` during the browser run.
+
+Set `RIPPLE_TEST_REPOSITORY` to a GitHub URL or absolute Git path to exercise import, refresh and tab reload in the browser suite. For a private GitHub test, also set `RIPPLE_TEST_GH=1`. The test registers the project in the running workspace. Use a dedicated test workspace if necessary.
 
 ## AI development experience
 
@@ -120,6 +124,7 @@ The API tests check concurrent snapshot caching, duplicate imports, unsupported 
 ## Scope and limitations
 
 - **Local use only.** The server binds to IPv4 loopback and checks request origins. It has no user authentication or tenant isolation. Keep it off public networks. Use trusted local repositories. MongoDB retains imported source snapshots and project paths. GitHub clones live under `.ripple/`. Deleting a report leaves the source cache intact.
-- **Committed sources only.** Working-tree edits, non-JS/TS files and common generated directories are excluded. History lists up to 80 commits. GitHub clones use depth 40, omit tags and require network access. Each Git command has a 60-second timeout. Snapshots allow up to 600 supported files, 512 KiB per file and 6 MiB total.
+- **Committed sources only.** Ripple reads JS, TS, HTML and CSS and skips common generated directories. History lists up to 80 commits. GitHub clones use depth 40, omit tags and require network access. Each Git command has a 60-second timeout.
+- **Partial analysis.** Each revision uses one MongoDB document. To limit memory, parsing work and graph layout cost, Ripple takes up to 600 supported files in Git tree order with a 512 KiB per-file and 6 MiB total budget. Larger projects open with a **Partial** indicator when at least one source fits. Open the indicator for details. If a path is skipped on either side, the comparison excludes it on both sides to avoid false deletions. Changes outside this selection can be missed.
 - **Static analysis has gaps.** Runtime-generated paths, path aliases, router mounting prefixes, external packages, complex re-exports and indirect data flows can escape detection. Property reads and response keys are inferred at file scope. Unrelated fields can create false positives. Check analysis notes and confirm findings against the source.
 - **Release guidance is advisory.** Test paths show graph connectivity. They cannot establish assertion coverage. The matrix does not model deployment infrastructure, database migrations or runtime semantics. Simulation changes one contract at a time and leaves callers unchanged. Run the relevant tests and verify mixed deployments in staging.

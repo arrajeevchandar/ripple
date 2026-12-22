@@ -3,11 +3,48 @@ import { cycleThrough } from '../client/lib';
 import { analyze } from '../server/analysis';
 import { parseGraph } from '../server/parse';
 import { storefront } from '../server/demo';
+import { selectSources } from '../server/git';
 
 function snap(sha: string, files: Record<string, string>) {
   return { sha, files: Object.entries(files).map(([path, text]) => ({ path, text })) };
 }
 describe('contract detection', () => {
+  it('keeps smaller sources after oversized files and enforces count and byte budgets', () => {
+    const entries = Array.from({ length: 602 }, (_, i) => ({ path: i + '.js', size: 10 }));
+    expect(selectSources(entries).omitted).toEqual(['600.js', '601.js']);
+    const big = 512 * 1024;
+    const sizes = [big + 1, ...Array(11).fill(big), big - 1, 2, 1];
+    const selection = selectSources(sizes.map((size, i) => ({ path: String(i), size })));
+    expect(selection.omitted).toEqual(['0', '13']);
+    expect(selection.included.at(-1)?.size).toBe(1);
+  });
+  it('does not report an omitted file as removed or added at a budget boundary', () => {
+    const before = snap('a', { 'app.js': "import './lib.js'", 'lib.js': 'export default 1' });
+    const after = { ...snap('b', { 'app.js': "import './lib.js'" }), omitted: ['lib.js'] };
+    for (const a of [analyze(before, after), analyze(after, before)]) {
+      expect(a.changed).toEqual([]);
+      expect(a.findings).toEqual([]);
+      expect(a.omittedCount).toBe(1);
+      expect(a.graph.warnings[0]).toContain('Partial analysis');
+    }
+  });
+  it('follows linked web sources and CSS imports without including remote assets', () => {
+    const files = {
+      'pages/index.html':
+        '<link rel="stylesheet" href="/site.css?rev=3"><script src="entry.js"></script><script src="https://cdn.example/lib.js"></script>',
+      'pages/entry.js': "import '../site.css'",
+      'site.css': '@import url("./base.css");',
+      'base.css': 'body { color: red }',
+    };
+    const a = analyze(
+      snap('a', files),
+      snap('b', { ...files, 'base.css': 'body { color: blue }' }),
+    );
+    expect(a.graph.links).toHaveLength(4);
+    expect(a.graph.warnings).toEqual([]);
+    expect(a.impacts.find((i) => i.path === 'pages/index.html')?.depth).toBe(2);
+    expect(a.versions.newNew).toEqual([]);
+  });
   const base = snap('main', storefront('userId'));
   const broken = snap('broken', storefront('customerId'));
   it('tracks a response change through hooks to screens and distinguishes test utilities', () => {

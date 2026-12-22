@@ -9,7 +9,7 @@ export type Link = {
   fields: string[];
 };
 export type Source = { path: string; text: string };
-export type Snapshot = { files: Source[]; sha: string };
+export type Snapshot = { files: Source[]; sha: string; omitted?: string[] };
 export type ModuleInfo = {
   path: string;
   symbols: SymbolInfo[];
@@ -33,6 +33,7 @@ export type Analysis = {
   simulation?: Simulation;
   versions: { oldOld: Link[]; oldNew: Link[]; newOld: Link[]; newNew: Link[] };
   previousLinks: Link[];
+  omittedCount?: number;
 };
 export type Commit = { sha: string; date: string; message: string };
 export type Project = {
@@ -41,6 +42,7 @@ export type Project = {
   location: string;
   sample: boolean;
   refs: string[];
+  suggestedBase?: string;
   commits: Commit[];
 };
 export type Report = {

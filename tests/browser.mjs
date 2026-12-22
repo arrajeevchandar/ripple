@@ -29,6 +29,19 @@ try {
   assert.equal(await page.locator('.tile').count(), 9);
   assert.equal(await button('3 tests').count(), 1);
   assert.equal(await button('8 affected').count(), 1);
+  await button('Add repository').click();
+  const dialog = page.getByRole('dialog');
+  const access = dialog.getByRole('checkbox', { name: /Use GitHub CLI/ });
+  assert.equal(await access.isChecked(), false);
+  await access.check();
+  await dialog.getByRole('textbox').fill('https://example.com/org/repo');
+  await dialog.getByRole('button', { name: 'Add repository' }).click();
+  await dialog
+    .getByRole('alert')
+    .getByText(/absolute local Git root/)
+    .waitFor();
+  assert.equal(await access.isChecked(), true);
+  await button('Close').click();
   await button('View full diff').click();
   await page.locator('.monaco-diff-editor').waitFor();
   await button('Close').click();
@@ -106,6 +119,23 @@ try {
   await page.getByTitle('Toggle sidebar').click();
   await page.locator('nav').getByText('History').click();
   await page.getByText('Architecture history').waitFor();
+  if (process.env.RIPPLE_TEST_REPOSITORY) {
+    await page.getByTitle('Toggle sidebar').click();
+    await button('Add repository').click();
+    assert.equal(await access.isChecked(), false);
+    await dialog.getByRole('textbox').fill(process.env.RIPPLE_TEST_REPOSITORY);
+    if (process.env.RIPPLE_TEST_GH === '1') await access.check();
+    await dialog.getByRole('button', { name: 'Add repository' }).click();
+    await dialog.waitFor({ state: 'hidden', timeout: 80000 });
+    const repo = page.getByTitle(process.env.RIPPLE_TEST_REPOSITORY, { exact: true });
+    await repo.waitFor();
+    await page.locator('.tile').first().waitFor();
+    await page.getByTitle('Refresh repository').click();
+    await page.getByText('Repository refreshed').waitFor({ timeout: 80000 });
+    await page.reload();
+    await repo.waitFor();
+    await page.locator('.tile').first().waitFor();
+  }
   assert.deepEqual(errors, []);
   console.log('Browser workflows passed');
 } catch (e) {

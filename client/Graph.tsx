@@ -55,7 +55,7 @@ export default function Graph(props: ViewProps) {
   );
 }
 function Canvas({ a, selected, select, source }: ViewProps) {
-  const [all, setAll] = useState(false),
+  const [all, setAll] = useState(a.graph.modules.length <= 10),
     [tests, setTests] = useState(false),
     [full, setFull] = useState(false);
   const [search, setSearch] = useState(''),

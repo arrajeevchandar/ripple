@@ -5,9 +5,9 @@ import express from 'express';
 import request from 'supertest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { api } from '../server/api';
-import { gitText } from '../server/git';
+import { gitText, githubOptions } from '../server/git';
 
 const mongo = new MongoClient(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ripple', {
   serverSelectionTimeoutMS: 4000,
@@ -30,6 +30,75 @@ afterAll(async () => {
 const url = '/api/projects/orbit';
 const analyze = url + '/analyze';
 const payload = { base: 'main', head: 'feat/customer-id' };
+
+it('limits the GitHub credential helper to explicit opt-in and rejects invalid access options', async () => {
+  expect(githubOptions()).toEqual(['-c', 'credential.helper=']);
+  expect(githubOptions(true)).toContain(
+    'credential.https://github.com.helper=!gh auth git-credential',
+  );
+  await request(app)
+    .post('/api/projects')
+    .send({ location: join(dir, 'orbit-v1'), useGitHubCLI: 'yes' })
+    .expect(400);
+  await request(app)
+    .post('/api/projects')
+    .send({ location: 'https://example.com/org/repo', useGitHubCLI: true })
+    .expect(422);
+});
+
+it('finds the last source change behind docs-only commits and imports a small web project', async () => {
+  const location = await mkdtemp(join(dir, 'web-'));
+  const run = (...args: string[]) => gitText(location, ...args);
+  await run('init', '-b', 'main');
+  async function commit(message: string) {
+    await run('add', '.');
+    await run(
+      '-c',
+      'user.name=Ripple',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--no-gpg-sign',
+      '-m',
+      message,
+    );
+  }
+  await writeFile(
+    join(location, 'index.html'),
+    '<link rel="stylesheet" href="site.css"><script src="app.js"></script>',
+  );
+  await writeFile(join(location, 'site.css'), 'body {color: red}');
+  await writeFile(join(location, 'app.js'), 'const n = 1');
+  await commit('First page');
+  const base = await run('rev-parse', 'HEAD');
+  await writeFile(join(location, 'site.css'), 'body {color: blue}');
+  await commit('Change stylesheet');
+  await writeFile(join(location, 'README.md'), 'Help');
+  await commit('Docs');
+  const { body: project } = await request(app).post('/api/projects').send({ location }).expect(201);
+  expect(project.suggestedBase).toEqual(base);
+  const path = '/api/projects/' + project.id;
+  const { body: a } = await request(app)
+    .post(path + '/analyze')
+    .send({ base: project.suggestedBase, head: 'HEAD' })
+    .expect(200);
+  expect(a.changed).toEqual(['site.css']);
+  expect(a.graph.modules).toHaveLength(3);
+  expect(a.graph.links).toHaveLength(2);
+  expect(a.impacts[1].path).toBe('index.html');
+  await request(app)
+    .post(path + '/refresh')
+    .expect(200);
+  await writeFile(join(location, 'generated.js'), ' '.repeat(512 * 1024 + 1));
+  await commit('Add oversized file');
+  const partial = await request(app)
+    .post(path + '/analyze')
+    .send({ base, head: 'HEAD' })
+    .expect(200);
+  expect(partial.body.omittedCount).toBe(1);
+  expect(partial.body.changed).toEqual(['site.css']);
+  expect(partial.body.graph.modules).toHaveLength(3);
+}, 30000);
 
 it('loads the real demo Git history and accepts local imports', async () => {
   const meta = await request(app).get(url).expect(200);

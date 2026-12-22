@@ -322,20 +322,29 @@ function App() {
   }
   async function openProject(p: Project) {
     const head = p.sample ? 'feat/customer-id' : 'HEAD';
-    const base = p.sample ? 'main' : p.commits.length > 1 ? 'HEAD~1' : head;
+    const base = p.sample ? 'main' : p.suggestedBase || head;
     try {
       await analyze(p, base, head);
     } catch (e) {
-      if (base !== 'HEAD~1') throw e;
+      if (p.sample || base === head) throw e;
       await analyze(p, head, head);
+      message('Previous revision unavailable. Showing all files at HEAD.');
     }
     setReports(await api<Report[]>('projects/' + p.id + '/reports'));
+    sessionStorage.setItem('ripple-project', p.id);
   }
   const init = () =>
     work(async () => {
       const list = await api<Listing[]>('projects');
       setProjects(list);
-      await openProject(await api<Project>('projects/orbit'));
+      const last = list.find((p) => p.id === sessionStorage.getItem('ripple-project'));
+      try {
+        await openProject(await api<Project>('projects/' + (last?.id || 'orbit')));
+      } catch (e) {
+        if (!last || last.sample) throw e;
+        await openProject(await api<Project>('projects/orbit'));
+        message('Could not reopen ' + last.name + '. Select it to retry.');
+      }
     });
   useEffect(() => {
     const progress = (step: string) => {
@@ -561,7 +570,7 @@ function App() {
             <button
               className="metric"
               onClick={() => go('Changes')}
-              title="Changed JS and TS sources"
+              title="Changed JS, TS, HTML and CSS sources"
             >
               <FileDiff />
               {a.changed.length} changed
@@ -584,7 +593,9 @@ function App() {
             {a.graph.warnings.length > 0 && (
               <button className="warning" onClick={() => show('Analysis notes')}>
                 <TriangleAlert />
-                {a.graph.warnings.length} notes
+                {a.omittedCount
+                  ? 'Partial · ' + a.omittedCount + ' excluded'
+                  : a.graph.warnings.length + ' notes'}
               </button>
             )}
           </div>
@@ -687,26 +698,51 @@ function App() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const location = String(new FormData(e.currentTarget).get('location'));
+                const form = new FormData(e.currentTarget);
+                const location = String(form.get('location')).trim();
+                const useGitHubCLI = form.has('useGitHubCLI');
                 work(async () => {
-                  const p = await api<Project>('projects', { location });
+                  setBusy('Reading repository and commit history…');
+                  const p = await api<Project>('projects', { location, useGitHubCLI });
                   setProjects(await api<Listing[]>('projects'));
                   await openProject(p);
+                  message(
+                    p.suggestedBase === 'HEAD'
+                      ? 'Opened ' + p.name + ' at HEAD'
+                      : 'Opened ' + p.name + ' · Latest source change',
+                  );
                 });
               }}
             >
               <p>
-                Analyze committed JavaScript and TypeScript from a public GitHub URL or a local Git
-                folder. Snapshots are stored in local MongoDB.
+                Paste a GitHub URL or the full path to a local Git folder. Ripple reads committed
+                JavaScript, TypeScript, HTML and CSS.
               </p>
               <label>
                 Repository URL or absolute path
-                <input name="location" placeholder="https://github.com/owner/repo" required />
+                <input
+                  name="location"
+                  placeholder="https://github.com/owner/repo"
+                  required
+                  disabled={!!busy}
+                />
               </label>
-              <small>Up to 600 source files · 6 MiB total</small>
-              <button className="btn primary">
-                <Plus />
-                Add repository
+              <label className="github-access">
+                <input type="checkbox" name="useGitHubCLI" disabled={!!busy} />
+                <span>
+                  Use GitHub CLI for private repositories
+                  <small>
+                    Uses your existing gh sign-in for this repository. Never paste a token.
+                  </small>
+                </span>
+              </label>
+              <small>
+                GitHub clones stay on disk. Source snapshots are saved in MongoDB. Projects over 600
+                files, 512 KiB per file or 6 MiB total open with partial results.
+              </small>
+              <button className="btn primary" disabled={!!busy}>
+                {busy ? <LoaderCircle /> : <Plus />}
+                {busy ? 'Opening repository…' : 'Add repository'}
               </button>
             </form>
           )}
@@ -736,8 +772,9 @@ function App() {
                 tests. Review warnings and run tests before making a release decision.
               </p>
               <p>
-                Analysis covers relative imports and common literal API patterns in committed JS and
-                TS. Dynamic calls and aliases may be missed.
+                Ripple compares HEAD with the parent of the latest source change. It follows
+                relative imports, common API patterns, HTML scripts and stylesheets. Dynamic calls
+                and aliases may be missed.
               </p>
             </div>
           )}

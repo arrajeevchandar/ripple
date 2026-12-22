@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Db } from 'mongodb';
 import { z } from 'zod';
 import { analyze, InputError } from './analysis';
-import { connect, project, revision, snapshot, type Repository, git } from './git';
+import { connect, project, revision, snapshot, type Repository, git, githubOptions } from './git';
 import type { Report, Snapshot } from '../shared/model';
 import { demo } from './demo';
 
@@ -31,7 +31,7 @@ export async function api(
   root?: string,
 ) {
   const projects = db.collection<Repository>('repositories');
-  const snapshots = db.collection<Snapshot & { project: string }>('snapshots');
+  const snapshots = db.collection<Snapshot & { project: string; format?: number }>('snapshots');
   const reports = db.collection<Report>('reports');
   const sample = await demo(root);
   await Promise.all([
@@ -49,9 +49,9 @@ export async function api(
   async function load(repo: Repository, sha: string) {
     const filter = { project: repo.id, sha };
     const cached = await snapshots.findOne(filter);
-    if (cached) return cached;
+    if (cached?.format === 2) return cached;
     const value = await snapshot(repo, sha);
-    await snapshots.updateOne(filter, { $setOnInsert: value }, { upsert: true });
+    await snapshots.updateOne(filter, { $set: { ...value, format: 2 } }, { upsert: true });
     return value;
   }
   const router = express.Router();
@@ -65,13 +65,18 @@ export async function api(
     );
   });
   router.post('/projects', async (req, res) => {
-    const location = z.string().trim().min(1).max(500).parse(req.body?.location);
+    const { location, useGitHubCLI } = z
+      .object({
+        location: z.string().trim().min(1).max(500),
+        useGitHubCLI: z.boolean().default(false),
+      })
+      .parse(req.body);
     const existing = await projects.findOne({ location });
     if (existing) {
       res.json(await project(existing));
       return;
     }
-    const repo = await connect(location, randomUUID());
+    const repo = await connect(location, randomUUID(), useGitHubCLI);
     let data;
     try {
       data = await project(repo);
@@ -113,8 +118,7 @@ export async function api(
           throw new InputError('PR numbers require an imported GitHub URL.');
         const target = 'refs/ripple/pr/' + pr[1];
         await git(repo.dir, [
-          '-c',
-          'credential.helper=',
+          ...githubOptions(repo.useGitHubCLI),
           'fetch',
           '--depth=1',
           'origin',

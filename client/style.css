@@ -947,6 +947,29 @@ form select {
   font-size: 14px;
   font-weight: 450;
 }
+form .github-access {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  border-radius: 10px;
+  background: var(--side);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.github-access input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: #6442e0;
+  margin: 0;
+}
+.github-access small {
+  display: block;
+  line-height: 1.5;
+  margin-top: 5px;
+  font-weight: 400;
+}
 .chips {
   display: flex;
   gap: 6px;

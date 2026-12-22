@@ -30,6 +30,8 @@ export function status(a: Analysis, path: string): Status {
   return match.depth === 0 ? 'changed' : match.depth === 1 ? 'direct' : 'indirect';
 }
 export function fileKind(m: ModuleInfo): [typeof Box, string] {
+  if (/\.html?$/i.test(m.path)) return [PanelsTopLeft, 'HTML page'];
+  if (/\.css$/i.test(m.path)) return [FileCode2, 'Stylesheet'];
   if (m.helper && !m.test) return [FileCode2, 'Test helper'];
   if (m.test) return [TestTubeDiagonal, 'Test'];
   if (m.symbols.some((s) => s.kind === 'route')) return [Globe, 'API route'];

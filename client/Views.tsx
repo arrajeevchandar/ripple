@@ -21,8 +21,8 @@ export function Changes({ a, source, select }: ViewProps) {
         Changed sources <span className="pill">{a.changed.length}</span>
       </h3>
       <p>
-        JavaScript and TypeScript files only. Suggested renames are inferred from symbols added and
-        removed in the same file.
+        JavaScript, TypeScript, HTML and CSS files. Suggested renames are inferred from symbols
+        added and removed in the same file.
       </p>
       {!a.changed.length && (
         <p>

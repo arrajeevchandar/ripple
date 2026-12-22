@@ -3,6 +3,8 @@ import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
 import Worker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import 'monaco-editor/esm/vs/basic-languages/typescript/typescript.contribution';
 import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution';
+import 'monaco-editor/esm/vs/basic-languages/html/html.contribution';
+import 'monaco-editor/esm/vs/basic-languages/css/css.contribution';
 import { useCode } from './Inspector';
 import type { Analysis } from '../shared/model';
 import { short } from '../shared/model';
@@ -25,7 +27,13 @@ export default function Source({
   const [diff, setDiff] = useState(!line && !a.simulation && a.changed.includes(path));
   useEffect(() => {
     if (!code || !ref.current) return;
-    const language = /\.([cm]?ts)x?$/.test(path) ? 'typescript' : 'javascript';
+    const language = /\.html?$/i.test(path)
+      ? 'html'
+      : /\.css$/i.test(path)
+        ? 'css'
+        : /\.([cm]?ts)x?$/i.test(path)
+          ? 'typescript'
+          : 'javascript';
     const options = {
       readOnly: true,
       automaticLayout: true,
