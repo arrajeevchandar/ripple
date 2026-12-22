@@ -7,7 +7,12 @@ const features = [
   ['profile', 'Account', 'Settings'],
   ['orders', 'OrderHistory'],
 ];
-export function storefront(field: string, consumer = 'userId') {
+type CustomerField = 'userId' | 'customerId';
+export function storefront(
+  field: CustomerField | CustomerField[],
+  consumer: CustomerField = 'userId',
+) {
+  const fields = Array.isArray(field) ? field : [field];
   const files: Record<string, string> = {
     'package.json': '{"type":"module","name":"orbit-store","private":true}\n',
     'api/users.js': `import { lookup } from '../services/accounts.js'
@@ -16,7 +21,7 @@ export function register(app) {
   app.get('/api/users/me', (request, response) => {
     const user = lookup(request)
     return response.json({
-      ${field}: user.id,
+      ${fields.map((name) => name + ': user.id,').join('\n      ')}
       name: user.name,
     })
   })

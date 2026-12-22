@@ -6,7 +6,9 @@ In the included storefront, a developer renames a single JSON field. The Git dif
 
 ![Ripple displaying the affected hooks and screens beside the response diff](docs/impact.png)
 
-[Walkthrough](#try-the-storefront) · [Setup](#run-locally) · [Tests](#verify-the-results) · [Code0 development log](#ai-development-experience) · [Dark theme](docs/dark.png) · [Phone layout](docs/mobile.png)
+[90-second walkthrough](docs/walkthrough.md) · [Setup](#run-locally) · [Tests](#verify-the-results) · [Code0 development log](#ai-development-experience) · [Dark theme](docs/dark.png) · [Phone layout](docs/mobile.png)
+
+**Quick verification.** With Node.js installed, run `npm ci` and `npm run demo:test` from the cloned repository. The command compares Ripple's predictions with actual Node test results across six client and API combinations. This check runs without MongoDB or a running web server.
 
 ## Run locally
 
@@ -101,10 +103,10 @@ Invalid bodies return 400. Unknown endpoints and missing reports return 404. Inv
 | --- | --- |
 | `npm run build` | Strict TypeScript checks and a Vite production build |
 | `npm test` | Eleven analyzer and file selection tests and seven API tests using Vitest, Supertest, real Git and MongoDB. Requires permission to create and drop a uniquely named `ripple_test_*` database. |
-| `npm run demo:test` | Selects the three affected test suites from the graph and runs them against three generated versions in a temporary directory |
+| `npm run demo:test` | Checks test selection on the single-file break and the completed migration, then executes three suites across six combinations in a temporary directory |
 | `npm run test:browser` | With the app running and Chrome installed, exercises the graph, diff, simulation, invalid revision recovery, test selection, release comparisons, download, report persistence and deletion, theme, mobile layout and history |
 
-The demo verifier requires **three passes on main, three assertion failures on the breaking version and three passes after migration**. Unexpected outcomes fail the verifier. It runs only the bundled example created by [the fixture generator](server/demo.ts). Ripple does not run tests or install dependencies from imported code.
+The demo verifier checks **18 outcomes**. The six executions across the two mixed deployments must fail with a missing ID. The twelve executions with matching versions or an API that serves both keys must pass. An unexpected result fails the verifier. See the [results and reproducible API check](docs/walkthrough.md#check-the-recommendation). Only the bundled [fixture](server/demo.ts) runs. Ripple does not run tests or install dependencies from imported code.
 
 The API tests check concurrent snapshot caching, duplicate imports, unsupported repositories, invalid inputs and an exact save/read round trip. The browser suite also checks that no graph cards overlap at a 390-pixel viewport. Set `RIPPLE_SCREENSHOTS=1` in the shell to regenerate the images in `docs/` during the browser run.
 
@@ -116,10 +118,11 @@ Set `RIPPLE_TEST_REPOSITORY` to a GitHub URL or absolute Git path to exercise im
 
 | Development activity | How Code0 helped | Independent check and outcome |
 | --- | --- | --- |
-| Check the scope of a real comparison | Git Tree showed nine files in [the backend change](https://github.com/arrajeevchandar/ripple/compare/707b790...5484069), including `tsconfig.json`. | Compared `git diff --name-only 707b790 5484069` with Ripple's API on the public repository. Eight supported source files matched. The Changes page explicitly identifies the JS/TS scope. |
+| Check the scope of a real comparison | Git Tree showed nine files in [the backend change](https://github.com/arrajeevchandar/ripple/compare/707b790...5484069), including `tsconfig.json`. | Compared `git diff --name-only 707b790 5484069` with Ripple's API on the public repository. Eight JS/TS files matched. The Changes page now lists all supported formats, including HTML and CSS. |
 | Review API validation | The committed diff of [server/api.ts](https://github.com/arrajeevchandar/ripple/blob/5484069/server/api.ts) exposed the comparison input schema and the order of repository registration. | Constrained socket IDs and validated HEAD before insertion. Supertest checks invalid IDs and refs. An empty Git commit returns 422 and leaves zero project records. |
 | Trace an inflated test count | Git Tree and Blame located the directory-based test classification in [the earlier parser](https://github.com/arrajeevchandar/ripple/blob/5484069/server/parse.ts#L30). | The UI counted four suites while only three were runnable. Split helpers from test files, added a regression case for `tests/request.js` and verified three suites in Chrome and the demo runner. |
 | Review MongoDB serialization | Refreshed the working tree in Code0 and inspected the report insertion diff with `ignoreUndefined`. | A round-trip test exposed omitted properties coming back as `null`. The [fix](https://github.com/arrajeevchandar/ripple/commit/40b61211f47b402a65c4ede2ab40969ea5816275) preserves the original JSON shape. The reopened and freshly saved analyses now compare equal. |
+| Protect the single-file demo during a test refactor | Code0 Diff showed that the new verifier selected tests from the completed migration. The [original version](https://github.com/arrajeevchandar/ripple/blob/5e3470a/server/demo-check.ts) selected tests from the API-only break. Changing all the hooks could hide a missed HTTP link. | The [revised verifier](server/demo-check.ts) checks all three direct field references, then verifies that the API-only break and migration both select the checkout, orders and profile suites. All six client and provider combinations matched the expected runtime behavior. |
 
 ## Scope and limitations
 
