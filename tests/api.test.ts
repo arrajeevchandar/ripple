@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { api } from '../server/api';
+import { gitText } from '../server/git';
 
 const mongo = new MongoClient(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ripple', {
   serverSelectionTimeoutMS: 4000,
@@ -38,6 +39,25 @@ it('loads the real demo Git history and accepts local imports', async () => {
   const again = await request(app).post('/api/projects').send({ location }).expect(200);
   expect(local.body.id).toEqual(again.body.id);
 }, 30000);
+it('rejects a repository without supported sources before registering it', async () => {
+  const location = await mkdtemp(join(dir, 'empty-'));
+  await gitText(location, 'init', '-b', 'main');
+  await gitText(
+    location,
+    '-c',
+    'user.name=Ripple',
+    '-c',
+    'user.email=test@example.com',
+    'commit',
+    '--no-gpg-sign',
+    '--allow-empty',
+    '-m',
+    'Empty project',
+  );
+  const result = await request(app).post('/api/projects').send({ location }).expect(422);
+  expect(result.body.error).toContain('No JavaScript or TypeScript');
+  expect(await db.collection('repositories').countDocuments({ location })).toBe(0);
+}, 15000);
 it('caches one snapshot per revision during concurrent analyses and serves sources', async () => {
   const [a, b] = await Promise.all(
     [1, 2].map(() => request(app).post(analyze).send(payload).expect(200)),
